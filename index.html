@@ -16,7 +16,6 @@
       --muted: #9fb0d0;
       --accent: #38bdf8;
       --ok: #22c55e;
-      --warn: #f59e0b;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -98,12 +97,12 @@
     <header>
       <div>
         <h1>서창현의 라이더 일기예보 🏍️</h1>
-        <div class="sub" id="locSub">충주시 호암동 기준 · 실시간 GPS 대기중</div>
+        <div class="sub" id="locSub">알림: 충주시 고정 · 지도: 호암동 기준</div>
       </div>
       <div class="live-pill"><span class="dot"></span>LIVE</div>
     </header>
 
-    <div class="banner" id="alertBanner">🚨 30분 후 예고 분석: 데이터 불러오는 중...</div>
+    <div class="banner" id="alertBanner">🚨 30분 후 예고 분석(충주시): 데이터 불러오는 중...</div>
 
     <section class="card">
       <div class="card-head">
@@ -112,7 +111,7 @@
       </div>
       <div id="map"></div>
       <div class="map-foot">
-        <div id="rainStatus">비/눈 감지 지역: 확인 중...</div>
+        <div id="rainStatus">비/눈 감지 지역(충주시): 확인 중...</div>
         <div class="btn-row">
           <button class="btn" id="btnRadarToggle" type="button">레이더 ON/OFF</button>
           <button class="btn" id="btnDemoRain" type="button">빗방울 데모</button>
@@ -130,7 +129,7 @@
 
     <section class="card">
       <div class="card-head">
-        <h2 class="card-title">내일 일기예보</h2>
+        <h2 class="card-title">내일 일기예보 (충주시)</h2>
         <span class="sub">21:00 브리핑 기준</span>
       </div>
       <div class="sub" id="tomorrowSummary">예보 집계 중...</div>
@@ -149,6 +148,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
+    const CHUNGJU_ANCHOR = { lat: 36.956, lng: 127.934, label: "충주시 호암동" };
     const DONGS = [
       { name: "호암동", lat: 36.956, lng: 127.934 },
       { name: "칠금동", lat: 36.989, lng: 127.921 },
@@ -168,50 +168,38 @@
     let demoRain = false;
     let cloudCoverPct = 40;
     let alertThreshold = { rainProb: 40, gustMs: 7.5 };
-    let currentCoords = { lat: 36.956, lng: 127.934, label: "충주시 호암동" };
+    let gpsMarker = null;
 
     const map = L.map("map", {
-      center: [36.97, 127.935],
+      center: [CHUNGJU_ANCHOR.lat, CHUNGJU_ANCHOR.lng],
       zoom: 12,
-      minZoom: 10,
+      minZoom: 8,
       maxZoom: 14
     });
-
-    function bindSafeTiles(layer) {
-      layer.on("tileerror", (e) => {
-        if (e.tile) {
-          e.tile.classList.add("broken-tile");
-          e.tile.removeAttribute("src");
-        }
-      });
-      layer.on("tileload", (e) => {
-        const img = e.tile;
-        if (!img || !img.complete || img.naturalWidth === 0) return;
-        // Esri 에러 타일은 보통 정사각형 256x256이고 세로로 긴 텍스트가 들어감 -> 작은 화면/고배율 체크
-        if (img.naturalWidth === 256 && img.naturalHeight === 256 && map.getZoom() > 13) {
-          // 필요 시 폴백 유지
-        }
-      });
-    }
 
     const baseLayer = L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       { maxZoom: 14, maxNativeZoom: 13, errorTileUrl: BLANK, attribution: "Leaflet | Esri" }
     ).addTo(map);
-    bindSafeTiles(baseLayer);
 
-    // 구름·레이더 오버레이 레이어 (RainViewer + 구름/강수 시각화)
+    baseLayer.on("tileerror", (e) => {
+      if (e.tile) {
+        e.tile.classList.add("broken-tile");
+        e.tile.removeAttribute("src");
+      }
+    });
+
     const CloudLayer = L.GridLayer.extend({
       createTile: function (coords) {
         const tile = document.createElement("canvas");
         tile.width = 256;
         tile.height = 256;
         const ctx = tile.getContext("2d");
-        const seed = (coords.x * 37 + coords.y * 91 + coords.z * 13) % 100;
-        const density = Math.min(1, Math.max(0.15, cloudCoverPct / 100));
+        const seed = Math.abs(coords.x * 37 + coords.y * 91 + coords.z * 13) % 100;
+        const density = Math.min(1, Math.max(0.18, cloudCoverPct / 100));
 
         if (demoRain) {
-          const g = ctx.createRadialGradient(128, 128, 10, 128, 128, 125);
+          const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 126);
           g.addColorStop(0, "rgba(56, 189, 248, 0.55)");
           g.addColorStop(0.55, "rgba(59, 130, 246, 0.28)");
           g.addColorStop(1, "rgba(59, 130, 246, 0)");
@@ -223,7 +211,7 @@
             const cy = ((seed * 29 + i * 41) % 220) + 18;
             const r = 36 + ((seed + i * 11) % 42);
             const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
-            g.addColorStop(0, `rgba(226, 232, 240, ${(0.22 * density).toFixed(2)})`);
+            g.addColorStop(0, `rgba(226, 232, 240, ${(0.25 * density).toFixed(2)})`);
             g.addColorStop(1, "rgba(226, 232, 240, 0)");
             ctx.fillStyle = g;
             ctx.beginPath();
@@ -236,23 +224,6 @@
     });
 
     const cloudOverlay = new CloudLayer({ opacity: 0.85 }).addTo(map);
-
-    let radarLayer = null;
-    async function loadRainViewer() {
-      try {
-        const res = await fetch("https://api.rainviewer.com/public/weather-maps.json");
-        const data = await res.json();
-        const past = data?.radar?.past || [];
-        const latest = past[past.length - 1];
-        if (!latest || !data.host) return;
-        if (radarLayer) map.removeLayer(radarLayer);
-        radarLayer = L.tileLayer(
-          `${data.host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`,
-          { opacity: radarEnabled ? 0.65 : 0, maxZoom: 14, maxNativeZoom: 10, errorTileUrl: BLANK }
-        ).addTo(map);
-        bindSafeTiles(radarLayer);
-      } catch (_) {}
-    }
 
     DONGS.forEach((d) => {
       L.marker([d.lat, d.lng], {
@@ -281,8 +252,8 @@
       return r.json();
     }
 
-    async function refreshWeather() {
-      const { lat, lng, label } = currentCoords;
+    async function refreshChungjuWeather() {
+      const { lat, lng } = CHUNGJU_ANCHOR;
       const models = ["kma_seamless", "ecmwf_ifs025", "gfs_seamless", "jma_seamless"];
       const names = { kma_seamless: "KMA", ecmwf_ifs025: "ECMWF", gfs_seamless: "GFS", jma_seamless: "JMA" };
 
@@ -321,13 +292,13 @@
         const isWarn = avgRain > alertThreshold.rainProb || (gusts.length && Number(avgGust) > alertThreshold.gustMs);
 
         document.getElementById("alertBanner").innerHTML =
-          `${isWarn ? "🚨" : "✅"} 30분 후 예고 분석: 비 확률 ${avgRain}% · 순간풍속 ${avgGust}m/s ` +
+          `${isWarn ? "🚨" : "✅"} 30분 후 예고 분석(충주시): 비/눈 확률 ${avgRain}% · 순간풍속 ${avgGust}m/s ` +
           `${Number(avgGust) > 7.5 ? "(강풍 주의)" : "(주행 양호)"}`;
 
         document.getElementById("rainStatus").textContent =
           demoRain || avgRain > 0
-            ? `비/눈 감지 지역: 충주시 일부 (구름 ${cloudCoverPct}%)`
-            : `비/눈 감지 지역: 없음 (구름 ${cloudCoverPct}%)`;
+            ? `비/눈 감지 지역(충주시): 일부 (구름 ${cloudCoverPct}%)`
+            : `비/눈 감지 지역(충주시): 없음 (구름 ${cloudCoverPct}%)`;
 
         const h = valid[0].hourly;
         if (h?.time && h?.temperature_2m) {
@@ -338,7 +309,7 @@
           document.getElementById("tmMorning").textContent = pick("10");
           document.getElementById("tmLunch").textContent = pick("13");
           document.getElementById("tmEvening").textContent = pick("19");
-          document.getElementById("tomorrowSummary").textContent = `내일 평균 기준 · 기준 위치: ${label}`;
+          document.getElementById("tomorrowSummary").textContent = "충주시 고정 예보 기준";
         }
       }
 
@@ -348,7 +319,6 @@
 
     function setRadarUI() {
       cloudOverlay.setOpacity(radarEnabled ? 0.85 : 0);
-      if (radarLayer) radarLayer.setOpacity(radarEnabled ? 0.65 : 0);
       document.getElementById("btnRadarTop").textContent = radarEnabled ? "위성 레이더 켜짐" : "위성 레이더 꺼짐";
       document.getElementById("btnRadarTop").classList.toggle("active", radarEnabled);
     }
@@ -358,24 +328,24 @@
     document.getElementById("btnDemoRain").onclick = () => {
       demoRain = !demoRain;
       document.getElementById("btnDemoRain").classList.toggle("active", demoRain);
-      refreshWeather();
+      refreshChungjuWeather();
     };
 
     document.getElementById("btnLocate").onclick = () => {
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          currentCoords = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            label: `실시간 GPS (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)})`
-          };
-          document.getElementById("locSub").textContent = `${currentCoords.label} · 갱신 완료`;
-          map.setView([currentCoords.lat, currentCoords.lng], 12);
-          refreshWeather();
+          const { latitude, longitude } = pos.coords;
+          document.getElementById("locSub").textContent =
+            `알림: 충주시 고정 · 지도: GPS (${latitude.toFixed(3)}, ${longitude.toFixed(3)})`;
+          if (gpsMarker) map.removeLayer(gpsMarker);
+          gpsMarker = L.circleMarker([latitude, longitude], {
+            radius: 7, color: "#38bdf8", fillColor: "#38bdf8", fillOpacity: 0.9
+          }).addTo(map);
+          map.setView([latitude, longitude], 11);
         },
         () => {
-          document.getElementById("locSub").textContent = "충주시 호암동 기준 · GPS 권한 확인 필요";
+          document.getElementById("locSub").textContent = "알림: 충주시 고정 · GPS 권한 확인 필요";
         }
       );
     };
@@ -384,16 +354,15 @@
       if ("Notification" in window && Notification.permission === "default") {
         await Notification.requestPermission();
       }
-      const rain = prompt("강수 알림 기준 확률(%)을 입력하세요", String(alertThreshold.rainProb));
-      const gust = prompt("돌풍 알림 기준 풍속(m/s)을 입력하세요", String(alertThreshold.gustMs));
+      const rain = prompt("충주시 강수 알림 기준 확률(%)을 입력하세요", String(alertThreshold.rainProb));
+      const gust = prompt("충주시 돌풍 알림 기준 풍속(m/s)을 입력하세요", String(alertThreshold.gustMs));
       if (rain !== null && !Number.isNaN(Number(rain))) alertThreshold.rainProb = Number(rain);
       if (gust !== null && !Number.isNaN(Number(gust))) alertThreshold.gustMs = Number(gust);
-      refreshWeather();
+      refreshChungjuWeather();
     };
 
-    loadRainViewer();
-    refreshWeather();
-    setInterval(refreshWeather, 5 * 60 * 1000);
+    refreshChungjuWeather();
+    setInterval(refreshChungjuWeather, 5 * 60 * 1000);
   </script>
 </body>
 </html>
