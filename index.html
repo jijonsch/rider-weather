@@ -65,9 +65,10 @@
       margin-bottom: 10px;
     }
     .card-title { font-size: 0.98rem; font-weight: 800; margin: 0; }
+    .head-actions { display: flex; align-items: center; gap: 6px; }
     .btn {
       background: var(--card-2); color: var(--text); border: 1px solid var(--line);
-      border-radius: 10px; padding: 7px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+      border-radius: 10px; padding: 7px 11px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
       white-space: nowrap;
     }
     .btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #bae6fd; }
@@ -128,12 +129,15 @@
     <section class="card">
       <div class="card-head">
         <h2 class="card-title">충주시 동별 실시간 지도</h2>
-        <button class="btn active" id="btnRadarToggle" type="button">위성 레이더 ON</button>
+        <div class="head-actions">
+          <button class="btn" id="btnRecalcDongs" type="button">좌표 재맞춤</button>
+          <button class="btn active" id="btnRadarToggle" type="button">위성 레이더 ON</button>
+        </div>
       </div>
       <div id="map"></div>
       <div class="map-foot">
         <div id="rainStatus">실시간 강수(충주시): 확인 중...</div>
-        <div id="radarTime">위성 구름: 불러오는 중...</div>
+        <div id="coordStatus">동 좌표: 확인 중...</div>
       </div>
     </section>
 
@@ -171,9 +175,9 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     const CHUNGJU_ANCHOR = { lat: 36.956, lng: 127.934, label: "충주시 호암동" };
+    const DONG_CACHE_KEY = "chungju_dong_coords_v1";
 
-    // 충주시 행정동 실좌표 보정 (호암동 기준 + 목행동 포함)
-    const DONGS = [
+    const DEFAULT_DONGS = [
       { name: "목행동", lat: 37.0185, lng: 127.9215 },
       { name: "칠금동", lat: 36.9935, lng: 127.9125 },
       { name: "금릉동", lat: 36.9910, lng: 127.9255 },
@@ -187,6 +191,9 @@
       { name: "호암동", lat: 36.9560, lng: 127.9340 },
       { name: "달천동", lat: 36.9475, lng: 127.9025 }
     ];
+
+    let activeDongs = DEFAULT_DONGS.map((d) => ({ ...d }));
+    let currentPrecipEmoji = "";
 
     const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     let radarEnabled = true;
@@ -215,6 +222,79 @@
         e.tile.removeAttribute("src");
       }
     });
+
+    function renderDongMarkers(precipEmoji = currentPrecipEmoji) {
+      currentPrecipEmoji = precipEmoji;
+      dongMarkers.forEach((m) => map.removeLayer(m));
+      dongMarkers.length = 0;
+
+      activeDongs.forEach((d) => {
+        const wetClass = precipEmoji ? "wet" : "";
+        const label = precipEmoji ? `${precipEmoji} ${d.name}` : d.name;
+        const marker = L.marker([d.lat, d.lng], {
+          icon: L.divIcon({
+            className: "",
+            html: `<div class="dong-chip ${wetClass}">${label}</div>`,
+            iconSize: [74, 22],
+            iconAnchor: [37, 11]
+          }),
+          zIndexOffset: 200
+        }).addTo(map);
+        dongMarkers.push(marker);
+      });
+    }
+
+    function loadCachedDongs() {
+      try {
+        const raw = localStorage.getItem(DONG_CACHE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed) || parsed.length < 5) return false;
+        activeDongs = parsed;
+        renderDongMarkers();
+        document.getElementById("coordStatus").textContent = "동 좌표: 캐시 반영됨";
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function geocodeChungjuDongs(force = false) {
+      if (!force && loadCachedDongs()) return;
+      const statusEl = document.getElementById("coordStatus");
+      statusEl.textContent = "동 좌표: 실제 주소 조회 중...";
+
+      const updated = [];
+      let matched = 0;
+
+      for (const d of DEFAULT_DONGS) {
+        try {
+          const q = encodeURIComponent(`충청북도 충주시 ${d.name}`);
+          const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=kr&q=${q}`;
+          const res = await fetch(url, { headers: { Accept: "application/json" } });
+          const list = await res.json();
+          const hit = Array.isArray(list) && list[0];
+          const lat = Number(hit?.lat);
+          const lng = Number(hit?.lon);
+          if (Number.isFinite(lat) && Number.isFinite(lng) && lat > 36.8 && lat < 37.3 && lng > 127.6 && lng < 128.3) {
+            updated.push({ name: d.name, lat, lng });
+            matched += 1;
+          } else {
+            updated.push({ ...d });
+          }
+        } catch {
+          updated.push({ ...d });
+        }
+        await new Promise((r) => setTimeout(r, 260));
+      }
+
+      activeDongs = updated;
+      try {
+        localStorage.setItem(DONG_CACHE_KEY, JSON.stringify(activeDongs));
+      } catch {}
+      renderDongMarkers();
+      statusEl.textContent = matched > 0 ? `동 좌표: ${matched}/${DEFAULT_DONGS.length}곳 자동 보정` : "동 좌표: 기본값 사용";
+    }
 
     function clearOverlayLayers() {
       if (satCloudLayer) {
@@ -254,41 +334,8 @@
           ).addTo(map);
           radarLayer.on("tileerror", (e) => { if (e.tile) e.tile.classList.add("broken-tile"); });
         }
-
-        const ts = latestRadar?.time || latestSat?.time;
-        if (ts) {
-          const dt = new Date(ts * 1000);
-          const hm = dt.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
-          document.getElementById("radarTime").textContent = `위성 구름: ${hm} 기준`;
-        } else {
-          document.getElementById("radarTime").textContent = "위성 구름: 최신 정보 없음";
-        }
-      } catch (e) {
-        document.getElementById("radarTime").textContent = "위성 구름: 수신 지연";
-      }
+      } catch {}
     }
-
-    function renderDongMarkers(precipEmoji = "") {
-      dongMarkers.forEach((m) => map.removeLayer(m));
-      dongMarkers.length = 0;
-
-      DONGS.forEach((d) => {
-        const wetClass = precipEmoji ? "wet" : "";
-        const label = precipEmoji ? `${precipEmoji} ${d.name}` : d.name;
-        const marker = L.marker([d.lat, d.lng], {
-          icon: L.divIcon({
-            className: "",
-            html: `<div class="dong-chip ${wetClass}">${label}</div>`,
-            iconSize: [74, 22],
-            iconAnchor: [37, 11]
-          }),
-          zIndexOffset: 200
-        }).addTo(map);
-        dongMarkers.push(marker);
-      });
-    }
-
-    renderDongMarkers("");
 
     function sanitizeWind(val) {
       const n = Number(val);
@@ -373,7 +420,7 @@
 
         document.getElementById("updatedAt").textContent =
           new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) + " 갱신";
-      } catch (e) {
+      } catch {
         document.getElementById("nowMain").textContent = "현재 충주시 날씨 수신 지연";
       }
     }
@@ -386,15 +433,14 @@
       btn.classList.toggle("active", radarEnabled);
     }
 
+    document.getElementById("btnRecalcDongs").onclick = () => geocodeChungjuDongs(true);
     document.getElementById("btnRadarToggle").onclick = () => {
       radarEnabled = !radarEnabled;
       setRadarUI();
     };
 
     document.getElementById("btnLocate").onclick = () => {
-      // 내 위치 갱신 시 실시간 위성 구름/레이더도 자동 새로고침
       loadLiveSatelliteAndRadar();
-
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -430,6 +476,8 @@
       refreshChungjuWeather();
     };
 
+    renderDongMarkers("");
+    geocodeChungjuDongs(false);
     refreshChungjuWeather();
     loadLiveSatelliteAndRadar();
     setInterval(() => {
