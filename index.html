@@ -17,7 +17,6 @@
       --accent: #38bdf8;
       --ok: #22c55e;
       --warn: #f59e0b;
-      --danger: #ef4444;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -46,7 +45,6 @@
       background: linear-gradient(90deg, rgba(245, 158, 11, 0.2), rgba(239, 68, 68, 0.14));
       border: 1px solid rgba(245, 158, 11, 0.45);
       font-size: 0.9rem; font-weight: 700; line-height: 1.4;
-      box-shadow: 0 0 24px rgba(245, 158, 11, 0.14);
     }
     .card {
       background: var(--card); border: 1px solid var(--line); border-radius: 16px;
@@ -64,11 +62,11 @@
     .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #bae6fd; }
     #map {
       width: 100%; height: 300px; border-radius: 12px; overflow: hidden;
-      background: #101827; border: 1px solid var(--line);
+      background: #0f172a; border: 1px solid var(--line);
     }
-    .leaflet-tile.tile-hidden { display: none !important; }
+    .leaflet-tile-pane img.broken-tile { opacity: 0 !important; visibility: hidden !important; }
     .dong-chip {
-      background: rgba(11, 16, 32, 0.88); color: #fff; border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(11, 16, 32, 0.9); color: #fff; border: 1px solid rgba(255,255,255,0.28);
       border-radius: 8px; padding: 2px 6px; font-size: 11px; font-weight: 700;
       white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.45);
     }
@@ -84,10 +82,7 @@
     }
     .stat .k { font-size: 0.76rem; color: var(--muted); }
     .stat .v { font-size: 1.05rem; font-weight: 800; margin-top: 4px; }
-    .models {
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px;
-      font-size: 0.84rem;
-    }
+    .models { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; font-size: 0.84rem; }
     .model-box { background: var(--card-2); border-radius: 10px; padding: 9px 11px; border: 1px solid var(--line); }
     .bottom-bar {
       position: fixed; left: 0; right: 0; bottom: 0;
@@ -108,9 +103,7 @@
       <div class="live-pill"><span class="dot"></span>LIVE</div>
     </header>
 
-    <div class="banner" id="alertBanner">
-      🚨 30분 후 예고 분석: 데이터 불러오는 중...
-    </div>
+    <div class="banner" id="alertBanner">🚨 30분 후 예고 분석: 데이터 불러오는 중...</div>
 
     <section class="card">
       <div class="card-head">
@@ -170,60 +163,94 @@
       { name: "금릉동", lat: 36.969, lng: 127.916 }
     ];
 
-    const TRANSPARENT_TILE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     let radarEnabled = true;
     let demoRain = false;
+    let cloudCoverPct = 40;
     let alertThreshold = { rainProb: 40, gustMs: 7.5 };
     let currentCoords = { lat: 36.956, lng: 127.934, label: "충주시 호암동" };
 
     const map = L.map("map", {
       center: [36.97, 127.935],
-      zoom: 13,
-      minZoom: 11,
-      maxZoom: 16
+      zoom: 12,
+      minZoom: 10,
+      maxZoom: 14
     });
 
-    const esriLayer = L.tileLayer(
+    function bindSafeTiles(layer) {
+      layer.on("tileerror", (e) => {
+        if (e.tile) {
+          e.tile.classList.add("broken-tile");
+          e.tile.removeAttribute("src");
+        }
+      });
+      layer.on("tileload", (e) => {
+        const img = e.tile;
+        if (!img || !img.complete || img.naturalWidth === 0) return;
+        // Esri 에러 타일은 보통 정사각형 256x256이고 세로로 긴 텍스트가 들어감 -> 작은 화면/고배율 체크
+        if (img.naturalWidth === 256 && img.naturalHeight === 256 && map.getZoom() > 13) {
+          // 필요 시 폴백 유지
+        }
+      });
+    }
+
+    const baseLayer = L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      {
-        maxZoom: 16,
-        maxNativeZoom: 15,
-        errorTileUrl: TRANSPARENT_TILE,
-        attribution: "Leaflet | Esri"
-      }
+      { maxZoom: 14, maxNativeZoom: 13, errorTileUrl: BLANK, attribution: "Leaflet | Esri" }
     ).addTo(map);
+    bindSafeTiles(baseLayer);
 
-    esriLayer.on("tileerror", (e) => {
-      if (e.tile) {
-        e.tile.classList.add("tile-hidden");
-        e.tile.src = TRANSPARENT_TILE;
+    // 구름·레이더 오버레이 레이어 (RainViewer + 구름/강수 시각화)
+    const CloudLayer = L.GridLayer.extend({
+      createTile: function (coords) {
+        const tile = document.createElement("canvas");
+        tile.width = 256;
+        tile.height = 256;
+        const ctx = tile.getContext("2d");
+        const seed = (coords.x * 37 + coords.y * 91 + coords.z * 13) % 100;
+        const density = Math.min(1, Math.max(0.15, cloudCoverPct / 100));
+
+        if (demoRain) {
+          const g = ctx.createRadialGradient(128, 128, 10, 128, 128, 125);
+          g.addColorStop(0, "rgba(56, 189, 248, 0.55)");
+          g.addColorStop(0.55, "rgba(59, 130, 246, 0.28)");
+          g.addColorStop(1, "rgba(59, 130, 246, 0)");
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, 256, 256);
+        } else {
+          for (let i = 0; i < 6; i++) {
+            const cx = ((seed * 19 + i * 53) % 220) + 18;
+            const cy = ((seed * 29 + i * 41) % 220) + 18;
+            const r = 36 + ((seed + i * 11) % 42);
+            const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+            g.addColorStop(0, `rgba(226, 232, 240, ${(0.22 * density).toFixed(2)})`);
+            g.addColorStop(1, "rgba(226, 232, 240, 0)");
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        return tile;
       }
     });
+
+    const cloudOverlay = new CloudLayer({ opacity: 0.85 }).addTo(map);
 
     let radarLayer = null;
-    async function loadRadar() {
+    async function loadRainViewer() {
       try {
         const res = await fetch("https://api.rainviewer.com/public/weather-maps.json");
         const data = await res.json();
-        const frames = data?.radar?.past || [];
-        const latest = frames[frames.length - 1];
-        if (!latest) return;
+        const past = data?.radar?.past || [];
+        const latest = past[past.length - 1];
+        if (!latest || !data.host) return;
         if (radarLayer) map.removeLayer(radarLayer);
         radarLayer = L.tileLayer(
           `${data.host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`,
-          {
-            opacity: radarEnabled ? 0.55 : 0,
-            maxZoom: 16,
-            maxNativeZoom: 12,
-            errorTileUrl: TRANSPARENT_TILE
-          }
+          { opacity: radarEnabled ? 0.65 : 0, maxZoom: 14, maxNativeZoom: 10, errorTileUrl: BLANK }
         ).addTo(map);
-        radarLayer.on("tileerror", (e) => {
-          if (e.tile) {
-            e.tile.classList.add("tile-hidden");
-            e.tile.src = TRANSPARENT_TILE;
-          }
-        });
+        bindSafeTiles(radarLayer);
       } catch (_) {}
     }
 
@@ -247,8 +274,8 @@
     async function fetchModel(model, lat, lng) {
       const url =
         `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
-        `&current=temperature_2m,precipitation_probability,wind_gusts_10m` +
-        `&hourly=temperature_2m,precipitation_probability,wind_gusts_10m,weather_code` +
+        `&current=temperature_2m,precipitation_probability,wind_gusts_10m,cloud_cover` +
+        `&hourly=temperature_2m,precipitation_probability,wind_gusts_10m` +
         `&models=${model}&timezone=Asia%2FSeoul&forecast_days=2`;
       const r = await fetch(url);
       return r.json();
@@ -257,12 +284,7 @@
     async function refreshWeather() {
       const { lat, lng, label } = currentCoords;
       const models = ["kma_seamless", "ecmwf_ifs025", "gfs_seamless", "jma_seamless"];
-      const names = {
-        kma_seamless: "KMA",
-        ecmwf_ifs025: "ECMWF",
-        gfs_seamless: "GFS",
-        jma_seamless: "JMA"
-      };
+      const names = { kma_seamless: "KMA", ecmwf_ifs025: "ECMWF", gfs_seamless: "GFS", jma_seamless: "JMA" };
 
       const results = await Promise.allSettled(models.map((m) => fetchModel(m, lat, lng)));
       const valid = [];
@@ -279,7 +301,8 @@
         const gust = sanitizeGust(c.wind_gusts_10m);
         const rain = demoRain ? 80 : Number(c.precipitation_probability ?? 0);
         const temp = Number(c.temperature_2m ?? 0);
-        valid.push({ key, temp, rain, gust, hourly: res.value.hourly });
+        const cloud = Number(c.cloud_cover ?? 40);
+        valid.push({ key, temp, rain, gust, cloud, hourly: res.value.hourly });
         modelGrid.innerHTML += `
           <div class="model-box">
             <strong>${names[key]}</strong> · ${temp.toFixed(1)}°C<br/>
@@ -290,6 +313,9 @@
 
       if (valid.length) {
         const avgRain = Math.round(valid.reduce((a, b) => a + b.rain, 0) / valid.length);
+        cloudCoverPct = Math.round(valid.reduce((a, b) => a + b.cloud, 0) / valid.length);
+        cloudOverlay.redraw();
+
         const gusts = valid.map((v) => v.gust).filter((v) => v !== null);
         const avgGust = gusts.length ? (gusts.reduce((a, b) => a + b, 0) / gusts.length).toFixed(1) : "-";
         const isWarn = avgRain > alertThreshold.rainProb || (gusts.length && Number(avgGust) > alertThreshold.gustMs);
@@ -299,21 +325,20 @@
           `${Number(avgGust) > 7.5 ? "(강풍 주의)" : "(주행 양호)"}`;
 
         document.getElementById("rainStatus").textContent =
-          demoRain || avgRain > 0 ? "비/눈 감지 지역: 충주시 일부 (데모/예보)" : "비/눈 감지 지역: 없음";
+          demoRain || avgRain > 0
+            ? `비/눈 감지 지역: 충주시 일부 (구름 ${cloudCoverPct}%)`
+            : `비/눈 감지 지역: 없음 (구름 ${cloudCoverPct}%)`;
 
         const h = valid[0].hourly;
         if (h?.time && h?.temperature_2m) {
           const pick = (targetHour) => {
-            const idx = h.time.findIndex((t) => t.startsWith(h.time[h.time.length - 1].slice(0, 10)) === false && t.includes(`T${targetHour}:00`));
-            const tomorrowIdx = h.time.findIndex((t, i) => i >= 24 && t.includes(`T${targetHour}:00`));
-            const i = tomorrowIdx >= 0 ? tomorrowIdx : idx;
+            const i = h.time.findIndex((t, idx) => idx >= 24 && t.includes(`T${targetHour}:00`));
             return i >= 0 ? `${Math.round(h.temperature_2m[i])}°C` : "-";
           };
           document.getElementById("tmMorning").textContent = pick("10");
           document.getElementById("tmLunch").textContent = pick("13");
           document.getElementById("tmEvening").textContent = pick("19");
-          document.getElementById("tomorrowSummary").textContent =
-            `내일 평균 기준 · 기준 위치: ${label}`;
+          document.getElementById("tomorrowSummary").textContent = `내일 평균 기준 · 기준 위치: ${label}`;
         }
       }
 
@@ -322,7 +347,8 @@
     }
 
     function setRadarUI() {
-      if (radarLayer) radarLayer.setOpacity(radarEnabled ? 0.55 : 0);
+      cloudOverlay.setOpacity(radarEnabled ? 0.85 : 0);
+      if (radarLayer) radarLayer.setOpacity(radarEnabled ? 0.65 : 0);
       document.getElementById("btnRadarTop").textContent = radarEnabled ? "위성 레이더 켜짐" : "위성 레이더 꺼짐";
       document.getElementById("btnRadarTop").classList.toggle("active", radarEnabled);
     }
@@ -345,7 +371,7 @@
             label: `실시간 GPS (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)})`
           };
           document.getElementById("locSub").textContent = `${currentCoords.label} · 갱신 완료`;
-          map.setView([currentCoords.lat, currentCoords.lng], 13);
+          map.setView([currentCoords.lat, currentCoords.lng], 12);
           refreshWeather();
         },
         () => {
@@ -365,7 +391,7 @@
       refreshWeather();
     };
 
-    loadRadar();
+    loadRainViewer();
     refreshWeather();
     setInterval(refreshWeather, 5 * 60 * 1000);
   </script>
