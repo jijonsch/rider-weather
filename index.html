@@ -68,10 +68,11 @@
     .btn {
       background: var(--card-2); color: var(--text); border: 1px solid var(--line);
       border-radius: 10px; padding: 7px 12px; font-size: 0.82rem; font-weight: 700; cursor: pointer;
+      white-space: nowrap;
     }
     .btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #bae6fd; }
     #map {
-      width: 100%; height: 320px; border-radius: 12px; overflow: hidden;
+      width: 100%; height: 340px; border-radius: 12px; overflow: hidden;
       background: #0f172a; border: 1px solid var(--line);
     }
     .leaflet-tile-pane img.broken-tile { opacity: 0 !important; visibility: hidden !important; }
@@ -84,7 +85,7 @@
     .dong-chip.wet { border-color: #38bdf8; background: rgba(14, 116, 144, 0.92); }
     .map-foot {
       display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-      gap: 8px; margin-top: 10px; font-size: 0.84rem; color: var(--muted);
+      gap: 8px; margin-top: 10px; font-size: 0.82rem; color: var(--muted);
     }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
     .stat {
@@ -127,11 +128,12 @@
     <section class="card">
       <div class="card-head">
         <h2 class="card-title">충주시 동별 실시간 지도</h2>
+        <button class="btn active" id="btnRadarToggle" type="button">위성 레이더 ON</button>
       </div>
       <div id="map"></div>
       <div class="map-foot">
         <div id="rainStatus">실시간 강수(충주시): 확인 중...</div>
-        <button class="btn active" id="btnRadarToggle" type="button">위성 레이더 ON</button>
+        <div id="radarTime">위성 구름: 불러오는 중...</div>
       </div>
     </section>
 
@@ -169,27 +171,30 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     const CHUNGJU_ANCHOR = { lat: 36.956, lng: 127.934, label: "충주시 호암동" };
-    // 충주시청(36.991, 127.926) 및 호암동(36.956, 127.934) 기준 실위치 보정 좌표
+
+    // 충주시 행정동 실좌표 보정 (호암동 기준 + 목행동 포함)
     const DONGS = [
-      { name: "칠금동", lat: 36.996, lng: 127.916 },
-      { name: "금릉동", lat: 36.994, lng: 127.921 },
-      { name: "성내동", lat: 36.990, lng: 127.933 },
-      { name: "문화동", lat: 36.988, lng: 127.940 },
-      { name: "교현동", lat: 36.981, lng: 127.934 },
-      { name: "지현동", lat: 36.979, lng: 127.926 },
-      { name: "용산동", lat: 36.984, lng: 127.951 },
-      { name: "연수동", lat: 36.974, lng: 127.956 },
-      { name: "봉방동", lat: 36.968, lng: 127.946 },
-      { name: "호암동", lat: 36.956, lng: 127.934 },
-      { name: "달천동", lat: 36.944, lng: 127.902 }
+      { name: "목행동", lat: 37.0185, lng: 127.9215 },
+      { name: "칠금동", lat: 36.9935, lng: 127.9125 },
+      { name: "금릉동", lat: 36.9910, lng: 127.9255 },
+      { name: "연수동", lat: 36.9885, lng: 127.9510 },
+      { name: "봉방동", lat: 36.9800, lng: 127.9265 },
+      { name: "성내동", lat: 36.9718, lng: 127.9340 },
+      { name: "문화동", lat: 36.9735, lng: 127.9405 },
+      { name: "교현동", lat: 36.9775, lng: 127.9465 },
+      { name: "용산동", lat: 36.9685, lng: 127.9475 },
+      { name: "지현동", lat: 36.9665, lng: 127.9315 },
+      { name: "호암동", lat: 36.9560, lng: 127.9340 },
+      { name: "달천동", lat: 36.9475, lng: 127.9025 }
     ];
 
     const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     let radarEnabled = true;
-    let cloudCoverPct = 40;
     let alertThreshold = { rainProb: 40, gustMs: 7.5 };
     let gpsMarker = null;
     let gpsCircle = null;
+    let satCloudLayer = null;
+    let radarLayer = null;
     const dongMarkers = [];
 
     const map = L.map("map", {
@@ -201,7 +206,7 @@
 
     const baseLayer = L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      { maxZoom: 18, maxNativeZoom: 17, errorTileUrl: BLANK, attribution: "Leaflet | Esri" }
+      { maxZoom: 18, maxNativeZoom: 17, errorTileUrl: BLANK, attribution: "Esri" }
     ).addTo(map);
 
     baseLayer.on("tileerror", (e) => {
@@ -211,32 +216,57 @@
       }
     });
 
-    const CloudLayer = L.GridLayer.extend({
-      createTile: function (coords) {
-        const tile = document.createElement("canvas");
-        tile.width = 256;
-        tile.height = 256;
-        const ctx = tile.getContext("2d");
-        const seed = Math.abs(coords.x * 37 + coords.y * 91 + coords.z * 13) % 100;
-        const density = Math.min(1, Math.max(0.18, cloudCoverPct / 100));
-
-        for (let i = 0; i < 6; i++) {
-          const cx = ((seed * 19 + i * 53) % 220) + 18;
-          const cy = ((seed * 29 + i * 41) % 220) + 18;
-          const r = 36 + ((seed + i * 11) % 42);
-          const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
-          g.addColorStop(0, `rgba(226, 232, 240, ${(0.25 * density).toFixed(2)})`);
-          g.addColorStop(1, "rgba(226, 232, 240, 0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        return tile;
+    function clearOverlayLayers() {
+      if (satCloudLayer) {
+        map.removeLayer(satCloudLayer);
+        satCloudLayer = null;
       }
-    });
+      if (radarLayer) {
+        map.removeLayer(radarLayer);
+        radarLayer = null;
+      }
+    }
 
-    const cloudOverlay = new CloudLayer({ opacity: 0.85 }).addTo(map);
+    async function loadLiveSatelliteAndRadar() {
+      try {
+        const res = await fetch("https://api.rainviewer.com/public/weather-maps.json?t=" + Date.now());
+        const data = await res.json();
+        const host = data.host || "https://tilecache.rainviewer.com";
+
+        clearOverlayLayers();
+
+        const satFrames = data.satellite?.infrared || [];
+        const latestSat = satFrames.length ? satFrames[satFrames.length - 1] : null;
+        if (latestSat?.path) {
+          satCloudLayer = L.tileLayer(
+            `${host}${latestSat.path}/256/{z}/{x}/{y}/0/0_0.png`,
+            { opacity: radarEnabled ? 0.52 : 0, maxZoom: 18, maxNativeZoom: 7, errorTileUrl: BLANK, zIndex: 4 }
+          ).addTo(map);
+          satCloudLayer.on("tileerror", (e) => { if (e.tile) e.tile.classList.add("broken-tile"); });
+        }
+
+        const radarFrames = data.radar?.past || [];
+        const latestRadar = radarFrames.length ? radarFrames[radarFrames.length - 1] : null;
+        if (latestRadar?.path) {
+          radarLayer = L.tileLayer(
+            `${host}${latestRadar.path}/256/{z}/{x}/{y}/2/1_1.png`,
+            { opacity: radarEnabled ? 0.65 : 0, maxZoom: 18, maxNativeZoom: 7, errorTileUrl: BLANK, zIndex: 5 }
+          ).addTo(map);
+          radarLayer.on("tileerror", (e) => { if (e.tile) e.tile.classList.add("broken-tile"); });
+        }
+
+        const ts = latestRadar?.time || latestSat?.time;
+        if (ts) {
+          const dt = new Date(ts * 1000);
+          const hm = dt.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+          document.getElementById("radarTime").textContent = `위성 구름: ${hm} 기준`;
+        } else {
+          document.getElementById("radarTime").textContent = "위성 구름: 최신 정보 없음";
+        }
+      } catch (e) {
+        document.getElementById("radarTime").textContent = "위성 구름: 수신 지연";
+      }
+    }
 
     function renderDongMarkers(precipEmoji = "") {
       dongMarkers.forEach((m) => map.removeLayer(m));
@@ -251,7 +281,8 @@
             html: `<div class="dong-chip ${wetClass}">${label}</div>`,
             iconSize: [74, 22],
             iconAnchor: [37, 11]
-          })
+          }),
+          zIndexOffset: 200
         }).addTo(map);
         dongMarkers.push(marker);
       });
@@ -296,8 +327,7 @@
         const rainNow = Number(cur.precipitation ?? 0);
         const snowNow = Number(cur.snowfall ?? 0);
         const code = Number(cur.weather_code ?? 0);
-        cloudCoverPct = Number(cur.cloud_cover ?? 40);
-        cloudOverlay.redraw();
+        const cloudCoverPct = Number(cur.cloud_cover ?? 0);
 
         const h = data?.hourly || {};
         const nowIdx = (h.time || []).findIndex((t) => t.slice(0, 13) === (cur.time || "").slice(0, 13));
@@ -349,7 +379,8 @@
     }
 
     function setRadarUI() {
-      cloudOverlay.setOpacity(radarEnabled ? 0.85 : 0);
+      if (satCloudLayer) satCloudLayer.setOpacity(radarEnabled ? 0.52 : 0);
+      if (radarLayer) radarLayer.setOpacity(radarEnabled ? 0.65 : 0);
       const btn = document.getElementById("btnRadarToggle");
       btn.textContent = radarEnabled ? "위성 레이더 ON" : "위성 레이더 OFF";
       btn.classList.toggle("active", radarEnabled);
@@ -361,6 +392,9 @@
     };
 
     document.getElementById("btnLocate").onclick = () => {
+      // 내 위치 갱신 시 실시간 위성 구름/레이더도 자동 새로고침
+      loadLiveSatelliteAndRadar();
+
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -397,7 +431,11 @@
     };
 
     refreshChungjuWeather();
-    setInterval(refreshChungjuWeather, 5 * 60 * 1000);
+    loadLiveSatelliteAndRadar();
+    setInterval(() => {
+      refreshChungjuWeather();
+      loadLiveSatelliteAndRadar();
+    }, 5 * 60 * 1000);
   </script>
 </body>
 </html>
