@@ -354,11 +354,68 @@
       return temp <= 0 ? "맑음(영하)" : "맑음";
     }
 
+    function parseLocalTs(isoStr) {
+      if (!isoStr) return NaN;
+      const ms = Date.parse(isoStr.length === 16 ? isoStr + ":00+09:00" : isoStr);
+      return Number.isFinite(ms) ? ms : Date.parse(isoStr);
+    }
+
+    function pickMinutely30(m15, cur, hourly) {
+      const times = m15?.time || [];
+      if (times.length) {
+        const baseMs = Number.isFinite(parseLocalTs(cur?.time)) ? parseLocalTs(cur.time) : Date.now();
+        const targetMs = baseMs + 30 * 60 * 1000;
+
+        let bestIdx = 0;
+        let bestDiff = Infinity;
+        for (let i = 0; i < times.length; i++) {
+          const ts = parseLocalTs(times[i]);
+          if (!Number.isFinite(ts)) continue;
+          const diff = Math.abs(ts - targetMs);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            bestIdx = i;
+          }
+        }
+
+        const precip15 = Number(m15.precipitation?.[bestIdx]);
+        const prob15 = Number(m15.precipitation_probability?.[bestIdx]);
+        const gust15 = sanitizeWind(m15.wind_gusts_10m?.[bestIdx] ?? m15.wind_speed_10m?.[bestIdx]);
+
+        let rainProb30 = Number.isFinite(prob15) ? prob15 : NaN;
+        if (!Number.isFinite(rainProb30)) {
+          if (Number.isFinite(precip15) && precip15 > 0) {
+            rainProb30 = Math.min(100, Math.round(55 + precip15 * 20));
+          } else {
+            const hTimes = hourly?.time || [];
+            const hIdx = hTimes.findIndex((t) => t.slice(0, 13) === (cur?.time || "").slice(0, 13));
+            const nextH = hIdx >= 0 ? Math.min(hIdx + 1, (hourly.precipitation_probability || []).length - 1) : 0;
+            rainProb30 = Number(hourly?.precipitation_probability?.[nextH] ?? cur?.precipitation_probability ?? 0);
+          }
+        }
+
+        const fallbackGust = sanitizeWind(cur?.wind_gusts_10m ?? cur?.wind_speed_10m);
+        return {
+          rainProb30: Math.max(0, Math.min(100, Math.round(rainProb30))),
+          gust30: gust15 !== null ? gust15 : fallbackGust
+        };
+      }
+
+      const hTimes = hourly?.time || [];
+      const hIdx = hTimes.findIndex((t) => t.slice(0, 13) === (cur?.time || "").slice(0, 13));
+      const nextH = hIdx >= 0 ? Math.min(hIdx + 1, (hourly.precipitation_probability || []).length - 1) : 0;
+      return {
+        rainProb30: Number(hourly?.precipitation_probability?.[nextH] ?? cur?.precipitation_probability ?? 0),
+        gust30: sanitizeWind(hourly?.wind_gusts_10m?.[nextH] ?? cur?.wind_gusts_10m)
+      };
+    }
+
     async function refreshChungjuWeather() {
       const { lat, lng } = CHUNGJU_ANCHOR;
       const url =
         `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
         `&current=temperature_2m,precipitation,snowfall,weather_code,wind_speed_10m,wind_gusts_10m,precipitation_probability,cloud_cover` +
+        `&minutely_15=precipitation,precipitation_probability,wind_speed_10m,wind_gusts_10m` +
         `&hourly=temperature_2m,precipitation_probability,wind_speed_10m,wind_gusts_10m,snowfall` +
         `&timezone=Asia%2FSeoul&forecast_days=2`;
 
@@ -377,10 +434,7 @@
         const cloudCoverPct = Number(cur.cloud_cover ?? 0);
 
         const h = data?.hourly || {};
-        const nowIdx = (h.time || []).findIndex((t) => t.slice(0, 13) === (cur.time || "").slice(0, 13));
-        const nextIdx = nowIdx >= 0 ? Math.min(nowIdx + 1, (h.precipitation_probability || []).length - 1) : 0;
-        const rainProb30 = Number(h.precipitation_probability?.[nextIdx] ?? cur.precipitation_probability ?? 0);
-        const gust30 = sanitizeWind(h.wind_gusts_10m?.[nextIdx] ?? gust);
+        const { rainProb30, gust30 } = pickMinutely30(data?.minutely_15, cur, h);
 
         const stateLabel = weatherText(code, Number(temp));
         document.getElementById("nowMain").textContent =
