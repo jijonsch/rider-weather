@@ -3,153 +3,99 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1020" />
   <title>서창현의 라이더 일기예보</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
-      --bg: #0b1220;
-      --card: rgba(17, 27, 46, 0.88);
-      --border: rgba(148, 163, 184, 0.22);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --bg: #0b1020;
+      --card: #131b31;
+      --card-2: #192440;
+      --line: rgba(255, 255, 255, 0.1);
+      --text: #f3f6fc;
+      --muted: #9fb0d0;
       --accent: #38bdf8;
+      --ok: #22c55e;
       --warn: #f59e0b;
       --danger: #ef4444;
-      --ok: #22c55e;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
-      background: linear-gradient(180deg, #09101d 0%, #0f1b30 100%);
+      background: var(--bg);
       color: var(--text);
-      min-height: 100vh;
       padding-bottom: 84px;
     }
-    .wrap { max-width: 520px; margin: 0 auto; padding: 14px 14px 20px; }
+    .wrap { max-width: 720px; margin: 0 auto; padding: 14px; }
     header {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 12px;
     }
-    h1 { margin: 0; font-size: 1.25rem; font-weight: 800; letter-spacing: -0.02em; }
-    .sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    h1 { margin: 0; font-size: 1.2rem; font-weight: 800; }
+    .sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
     .live-pill {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 5px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+      padding: 6px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
       background: rgba(34, 197, 94, 0.16); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.35);
-    }
-    .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-
-    /* 초기 시안 스타일의 글로우 배너 */
-    .banner {
-      border-radius: 14px; padding: 12px 14px; margin-bottom: 12px;
-      background: linear-gradient(90deg, rgba(245, 158, 11, 0.22), rgba(56, 189, 248, 0.20));
-      border: 1.5px solid rgba(56, 189, 248, 0.65);
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.18), inset 0 0 12px rgba(245, 158, 11, 0.14);
-      font-size: 0.9rem; font-weight: 800; line-height: 1.38;
-      display: flex; align-items: center; gap: 8px;
-    }
-    .banner.danger {
-      background: linear-gradient(90deg, rgba(239, 68, 68, 0.28), rgba(245, 158, 11, 0.22));
-      border-color: rgba(245, 158, 11, 0.85);
-      box-shadow: 0 0 20px rgba(239, 68, 68, 0.24);
-    }
-
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 16px; padding: 12px; margin-bottom: 12px;
-      backdrop-filter: blur(8px);
-    }
-    .card-head {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 8px; gap: 8px;
-    }
-    .card-title { font-size: 0.98rem; font-weight: 800; margin: 0; }
-    .chip {
-      font-size: 0.72rem; padding: 3px 8px; border-radius: 999px;
-      background: rgba(56, 189, 248, 0.15); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.3);
-    }
-
-    #map {
-      width: 100%; height: 290px; border-radius: 12px; overflow: hidden;
-      border: 1px solid var(--border); position: relative;
-    }
-    .map-controls {
-      display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    }
-    .mini-btn {
-      background: rgba(30, 41, 59, 0.9); color: var(--text); border: 1px solid var(--border);
-      border-radius: 9px; padding: 6px 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer;
-    }
-    .mini-btn.active { border-color: var(--accent); color: var(--accent); }
-    .rain-tag { font-size: 0.76rem; color: #93c5fd; }
-
-    .dong-marker {
-      display: flex; flex-direction: column; align-items: center; transform: translate(-50%, -50%);
-      pointer-events: auto;
-    }
-    .dong-label {
-      background: rgba(15, 23, 42, 0.88); color: #fff; font-size: 11px; font-weight: 700;
-      padding: 2px 6px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.25);
       white-space: nowrap;
     }
-    .rain-anim {
-      font-size: 15px; line-height: 1; margin-bottom: 1px;
-      animation: drop 0.85s infinite ease-in-out;
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+    .banner {
+      padding: 12px 14px; border-radius: 14px; margin-bottom: 12px;
+      background: linear-gradient(90deg, rgba(245, 158, 11, 0.2), rgba(239, 68, 68, 0.14));
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      font-size: 0.9rem; font-weight: 700; line-height: 1.4;
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.14);
     }
-    @keyframes drop {
-      0%, 100% { transform: translateY(0); opacity: 0.75; }
-      50% { transform: translateY(4px); opacity: 1; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+      padding: 14px; margin-bottom: 12px;
     }
-
-    .tomorrow-summary { font-size: 0.84rem; color: var(--muted); margin-bottom: 10px; }
-    .peaks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .peak {
-      background: rgba(15, 23, 42, 0.75); border: 1px solid var(--border);
-      border-radius: 12px; padding: 9px 8px; text-align: center;
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 10px;
     }
-    .peak .t { font-size: 0.72rem; color: var(--muted); }
-    .peak .w { font-size: 1.05rem; font-weight: 800; margin: 4px 0 2px; }
-    .peak .d { font-size: 0.73rem; color: #cbd5e1; line-height: 1.35; white-space: pre-line; }
-
-    .model-bar {
-      background: rgba(15, 23, 42, 0.92); border: 1px solid rgba(56, 189, 248, 0.35);
-      border-radius: 12px; padding: 10px 12px; font-size: 0.82rem; font-weight: 700;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    .card-title { font-size: 0.98rem; font-weight: 800; margin: 0; }
+    .btn {
+      background: var(--card-2); color: var(--text); border: 1px solid var(--line);
+      border-radius: 10px; padding: 7px 11px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
     }
-
+    .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: #bae6fd; }
+    #map {
+      width: 100%; height: 300px; border-radius: 12px; overflow: hidden;
+      background: #101827; border: 1px solid var(--line);
+    }
+    .leaflet-tile.tile-hidden { display: none !important; }
+    .dong-chip {
+      background: rgba(11, 16, 32, 0.88); color: #fff; border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 8px; padding: 2px 6px; font-size: 11px; font-weight: 700;
+      white-space: nowrap; box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+    }
+    .map-foot {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+      gap: 8px; margin-top: 10px; font-size: 0.82rem; color: var(--muted);
+    }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .stat {
+      background: var(--card-2); border: 1px solid var(--line); border-radius: 12px;
+      padding: 10px; text-align: center;
+    }
+    .stat .k { font-size: 0.76rem; color: var(--muted); }
+    .stat .v { font-size: 1.05rem; font-weight: 800; margin-top: 4px; }
+    .models {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px;
+      font-size: 0.84rem;
+    }
+    .model-box { background: var(--card-2); border-radius: 10px; padding: 9px 11px; border: 1px solid var(--line); }
     .bottom-bar {
       position: fixed; left: 0; right: 0; bottom: 0;
-      background: rgba(9, 16, 29, 0.96); border-top: 1px solid var(--border);
-      padding: 8px 10px; z-index: 1000;
+      background: rgba(11, 16, 32, 0.94); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--line); padding: 10px 14px;
+      display: flex; justify-content: center; gap: 10px; z-index: 999;
     }
-    .bottom-inner {
-      max-width: 520px; margin: 0 auto;
-      display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;
-    }
-    .nav-btn {
-      height: 46px; border-radius: 11px; border: 1px solid var(--border);
-      background: rgba(30, 41, 59, 0.85); color: var(--text);
-      font-size: 0.82rem; font-weight: 700; cursor: pointer;
-    }
-    .nav-slot-empty {
-      height: 46px; border-radius: 11px;
-      border: 1px dashed rgba(148, 163, 184, 0.2);
-      background: rgba(15, 23, 42, 0.35);
-    }
-
-    .modal-backdrop {
-      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65);
-      z-index: 2000; align-items: center; justify-content: center; padding: 16px;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal {
-      width: 100%; max-width: 380px; background: #111b2e; border: 1px solid var(--border);
-      border-radius: 16px; padding: 16px;
-    }
-    .modal label { display: block; font-size: 0.82rem; color: var(--muted); margin: 10px 0 4px; }
-    .modal input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0b1220; color: #fff; }
-    .modal-actions { display: flex; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+    .bottom-bar .btn { flex: 1; max-width: 340px; padding: 11px; font-size: 0.9rem; }
   </style>
 </head>
 <body>
@@ -157,9 +103,9 @@
     <header>
       <div>
         <h1>서창현의 라이더 일기예보 🏍️</h1>
-        <div class="sub" id="locText">충주시 호암동 기준 · 실시간 GPS</div>
+        <div class="sub" id="locSub">충주시 호암동 기준 · 실시간 GPS 대기중</div>
       </div>
-      <div class="live-pill"><span class="live-dot"></span>LIVE</div>
+      <div class="live-pill"><span class="dot"></span>LIVE</div>
     </header>
 
     <div class="banner" id="alertBanner">
@@ -169,308 +115,259 @@
     <section class="card">
       <div class="card-head">
         <h2 class="card-title">충주시 동별 실시간 지도</h2>
-        <span class="chip" id="radarStatus">위성 레이더 켜짐</span>
+        <button class="btn active" id="btnRadarTop" type="button">위성 레이더 켜짐</button>
       </div>
       <div id="map"></div>
-      <div class="map-controls">
-        <span class="rain-tag" id="rainAreas">비/눈 감지 지역: 확인 중</span>
-        <div>
-          <button class="mini-btn active" id="btnRadar" type="button">레이더 ON/OFF</button>
-          <button class="mini-btn" id="btnDemo" type="button">빗방울 데모</button>
+      <div class="map-foot">
+        <div id="rainStatus">비/눈 감지 지역: 확인 중...</div>
+        <div class="btn-row">
+          <button class="btn" id="btnRadarToggle" type="button">레이더 ON/OFF</button>
+          <button class="btn" id="btnDemoRain" type="button">빗방울 데모</button>
         </div>
       </div>
     </section>
 
     <section class="card">
       <div class="card-head">
-        <h2 class="card-title">내일 일기예보</h2>
-        <span class="chip" id="briefChip">21:00 브리핑 대기</span>
+        <h2 class="card-title">4모델 평균 요약 (KMA · ECMWF · GFS · JMA)</h2>
+        <span class="sub" id="updatedAt">-</span>
       </div>
-      <div class="tomorrow-summary" id="tomorrowSummary">내일 예보 집계 중...</div>
-      <div class="peaks">
-        <div class="peak">
-          <div class="t">오전 (09~11시)</div>
-          <div class="w" id="pAmTemp">-</div>
-          <div class="d" id="pAmDesc">-</div>
-        </div>
-        <div class="peak">
-          <div class="t">점심 피크 (11~14시)</div>
-          <div class="w" id="pLunchTemp">-</div>
-          <div class="d" id="pLunchDesc">-</div>
-        </div>
-        <div class="peak">
-          <div class="t">저녁 피크 (18~21시)</div>
-          <div class="w" id="pDinnerTemp">-</div>
-          <div class="d" id="pDinnerDesc">-</div>
-        </div>
-      </div>
+      <div class="models" id="modelGrid"></div>
     </section>
 
-    <div class="model-bar" id="modelSummary">
-      4개 기상모델(KMA·ECMWF·GFS·JMA) 평균: 불러오는 중...
-    </div>
+    <section class="card">
+      <div class="card-head">
+        <h2 class="card-title">내일 일기예보</h2>
+        <span class="sub">21:00 브리핑 기준</span>
+      </div>
+      <div class="sub" id="tomorrowSummary">예보 집계 중...</div>
+      <div class="grid-3">
+        <div class="stat"><div class="k">오전 (09~11시)</div><div class="v" id="tmMorning">-</div></div>
+        <div class="stat"><div class="k">점심 피크 (11~14시)</div><div class="v" id="tmLunch">-</div></div>
+        <div class="stat"><div class="k">저녁 피크 (18~21시)</div><div class="v" id="tmEvening">-</div></div>
+      </div>
+    </section>
   </div>
 
-  <nav class="bottom-bar" aria-label="하단 메뉴">
-    <div class="bottom-inner">
-      <button class="nav-btn" id="btnLocate" type="button">내 위치 갱신</button>
-      <button class="nav-btn" id="btnSettings" type="button">알림 설정</button>
-      <div class="nav-slot-empty" aria-hidden="true"></div>
-    </div>
-  </nav>
-
-  <div class="modal-backdrop" id="settingsModal">
-    <div class="modal">
-      <h3 style="margin:0 0 6px;">알림 기준 설정</h3>
-      <label for="rainThreshold">30분 후 강수확률 알림 기준 (%)</label>
-      <input id="rainThreshold" type="number" min="10" max="100" value="40" />
-      <label for="windThreshold">강풍 주의 기준 (m/s)</label>
-      <input id="windThreshold" type="number" min="3" max="25" step="0.5" value="7.5" />
-      <div class="modal-actions">
-        <button class="mini-btn" id="btnTestNoti" type="button">알림 테스트</button>
-        <button class="mini-btn" id="btnCloseModal" type="button">닫기</button>
-        <button class="mini-btn active" id="btnSaveModal" type="button">저장</button>
-      </div>
-    </div>
+  <div class="bottom-bar">
+    <button class="btn" id="btnLocate" type="button">내 위치 갱신</button>
+    <button class="btn" id="btnNotify" type="button">알림 설정</button>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     const DONGS = [
-      { name: '호암동', lat: 36.956, lon: 127.934 },
-      { name: '연수동', lat: 36.976, lon: 127.949 },
-      { name: '칠금동', lat: 36.988, lon: 127.921 },
-      { name: '교현동', lat: 36.968, lon: 127.933 },
-      { name: '봉방동', lat: 36.961, lon: 127.953 },
-      { name: '문화동', lat: 36.972, lon: 127.939 },
-      { name: '성내동', lat: 36.971, lon: 127.927 },
-      { name: '지현동', lat: 36.963, lon: 127.922 },
-      { name: '용산동', lat: 36.982, lon: 127.935 },
-      { name: '목행동', lat: 37.018, lon: 127.928 },
-      { name: '달천동', lat: 36.949, lon: 127.902 }
+      { name: "호암동", lat: 36.956, lng: 127.934 },
+      { name: "칠금동", lat: 36.989, lng: 127.921 },
+      { name: "용산동", lat: 36.982, lng: 127.943 },
+      { name: "연수동", lat: 36.976, lng: 127.954 },
+      { name: "성내동", lat: 36.971, lng: 127.931 },
+      { name: "문화동", lat: 36.972, lng: 127.939 },
+      { name: "교현동", lat: 36.968, lng: 127.935 },
+      { name: "지현동", lat: 36.965, lng: 127.925 },
+      { name: "봉방동", lat: 36.963, lng: 127.955 },
+      { name: "달천동", lat: 36.943, lng: 127.902 },
+      { name: "금릉동", lat: 36.969, lng: 127.916 }
     ];
 
-    let currentLoc = { lat: 36.956, lon: 127.934, label: '충주시 호암동' };
+    const TRANSPARENT_TILE = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
     let radarEnabled = true;
     let demoRain = false;
+    let alertThreshold = { rainProb: 40, gustMs: 7.5 };
+    let currentCoords = { lat: 36.956, lng: 127.934, label: "충주시 호암동" };
+
+    const map = L.map("map", {
+      center: [36.97, 127.935],
+      zoom: 13,
+      minZoom: 11,
+      maxZoom: 16
+    });
+
+    const esriLayer = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 16,
+        maxNativeZoom: 15,
+        errorTileUrl: TRANSPARENT_TILE,
+        attribution: "Leaflet | Esri"
+      }
+    ).addTo(map);
+
+    esriLayer.on("tileerror", (e) => {
+      if (e.tile) {
+        e.tile.classList.add("tile-hidden");
+        e.tile.src = TRANSPARENT_TILE;
+      }
+    });
+
     let radarLayer = null;
-    let markers = [];
-    let lastAlertKey = '';
-
-    const config = {
-      rainThreshold: Number(localStorage.getItem('rainThreshold') || 40),
-      windThreshold: Number(localStorage.getItem('windThreshold') || 7.5)
-    };
-
-    const map = L.map('map', { zoomControl: true }).setView([36.972, 127.932], 12);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 18,
-      attribution: 'Esri'
-    }).addTo(map);
-
     async function loadRadar() {
       try {
-        const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+        const res = await fetch("https://api.rainviewer.com/public/weather-maps.json");
         const data = await res.json();
-        const latest = data.radar?.past?.slice(-1)[0];
+        const frames = data?.radar?.past || [];
+        const latest = frames[frames.length - 1];
         if (!latest) return;
         if (radarLayer) map.removeLayer(radarLayer);
-        radarLayer = L.tileLayer(`${data.host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`, {
-          opacity: radarEnabled ? 0.58 : 0
-        }).addTo(map);
+        radarLayer = L.tileLayer(
+          `${data.host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`,
+          {
+            opacity: radarEnabled ? 0.55 : 0,
+            maxZoom: 16,
+            maxNativeZoom: 12,
+            errorTileUrl: TRANSPARENT_TILE
+          }
+        ).addTo(map);
+        radarLayer.on("tileerror", (e) => {
+          if (e.tile) {
+            e.tile.classList.add("tile-hidden");
+            e.tile.src = TRANSPARENT_TILE;
+          }
+        });
       } catch (_) {}
     }
 
-    function renderMarkers(rainSet) {
-      markers.forEach(m => map.removeLayer(m));
-      markers = DONGS.map(d => {
-        const isRain = demoRain ? ['호암동', '연수동', '달천동'].includes(d.name) : rainSet.has(d.name);
-        const icon = L.divIcon({
-          className: '',
-          html: `<div class="dong-marker">${isRain ? '<div class="rain-anim">🌧️</div>' : ''}<div class="dong-label">${d.name}</div></div>`
-        });
-        return L.marker([d.lat, d.lon], { icon }).addTo(map);
-      });
-      const activeNames = DONGS
-        .filter(d => demoRain ? ['호암동', '연수동', '달천동'].includes(d.name) : rainSet.has(d.name))
-        .map(d => d.name);
-      document.getElementById('rainAreas').textContent =
-        activeNames.length ? `비/눈 감지 지역: ${activeNames.join(', ')}` : '비/눈 감지 지역: 없음';
+    DONGS.forEach((d) => {
+      L.marker([d.lat, d.lng], {
+        icon: L.divIcon({
+          className: "",
+          html: `<div class="dong-chip">${d.name}</div>`,
+          iconSize: [52, 20],
+          iconAnchor: [26, 10]
+        })
+      }).addTo(map);
+    });
+
+    function sanitizeGust(val) {
+      const n = Number(val);
+      if (!Number.isFinite(n) || n < 0 || n > 35) return null;
+      return Number(n.toFixed(1));
     }
 
-    function avgClean(arr, maxAllowed = Infinity) {
-      const valid = arr.filter(v => typeof v === 'number' && !Number.isNaN(v) && v >= 0 && v <= maxAllowed);
-      return valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : 0;
-    }
-
-    async function fetchModel(model, lat, lon) {
-      const params = new URLSearchParams({
-        latitude: lat,
-        longitude: lon,
-        hourly: 'precipitation_probability,precipitation,snowfall,wind_gusts_10m,temperature_2m,weather_code',
-        wind_speed_unit: 'ms',
-        timezone: 'Asia/Seoul',
-        forecast_days: 2
-      });
-      if (model) params.set('models', model);
-      const r = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
-      const j = await r.json();
-      return j.hourly;
-    }
-
-    function pickHourIndex(times) {
-      const now = new Date();
-      const target = new Date(now.getTime() + 30 * 60 * 1000);
-      const pad = n => String(n).padStart(2, '0');
-      const key = `${target.getFullYear()}-${pad(target.getMonth()+1)}-${pad(target.getDate())}T${pad(target.getHours())}:00`;
-      const idx = times.indexOf(key);
-      return idx >= 0 ? idx : 0;
-    }
-
-    function weatherLabel(code) {
-      if (code >= 71 && code <= 77) return '❄️ 눈';
-      if (code >= 51 && code <= 67) return '🌧️ 비';
-      if (code >= 80) return '⛈️ 소나기';
-      if (code >= 2) return '☁️ 흐림';
-      return '☀️ 맑음';
+    async function fetchModel(model, lat, lng) {
+      const url =
+        `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
+        `&current=temperature_2m,precipitation_probability,wind_gusts_10m` +
+        `&hourly=temperature_2m,precipitation_probability,wind_gusts_10m,weather_code` +
+        `&models=${model}&timezone=Asia%2FSeoul&forecast_days=2`;
+      const r = await fetch(url);
+      return r.json();
     }
 
     async function refreshWeather() {
-      try {
-        const [kma, ecmwf, gfs, jma] = await Promise.all([
-          fetchModel('kma_seamless', currentLoc.lat, currentLoc.lon).catch(() => fetchModel('', currentLoc.lat, currentLoc.lon)),
-          fetchModel('ecmwf_ifs025', currentLoc.lat, currentLoc.lon).catch(() => fetchModel('', currentLoc.lat, currentLoc.lon)),
-          fetchModel('gfs_seamless', currentLoc.lat, currentLoc.lon).catch(() => fetchModel('', currentLoc.lat, currentLoc.lon)),
-          fetchModel('jma_seamless', currentLoc.lat, currentLoc.lon).catch(() => fetchModel('', currentLoc.lat, currentLoc.lon))
-        ]);
+      const { lat, lng, label } = currentCoords;
+      const models = ["kma_seamless", "ecmwf_ifs025", "gfs_seamless", "jma_seamless"];
+      const names = {
+        kma_seamless: "KMA",
+        ecmwf_ifs025: "ECMWF",
+        gfs_seamless: "GFS",
+        jma_seamless: "JMA"
+      };
 
-        const base = kma || ecmwf || gfs || jma;
-        const idx = pickHourIndex(base.time);
+      const results = await Promise.allSettled(models.map((m) => fetchModel(m, lat, lng)));
+      const valid = [];
+      const modelGrid = document.getElementById("modelGrid");
+      modelGrid.innerHTML = "";
 
-        const models = [kma, ecmwf, gfs, jma].filter(Boolean);
-        const rainProbAvg = Math.round(avgClean(models.map(m => m.precipitation_probability?.[idx]), 100));
-        const windAvg = Number(avgClean(models.map(m => m.wind_gusts_10m?.[idx]), 35).toFixed(1));
-        const snowVal = avgClean(models.map(m => m.snowfall?.[idx]), 50);
-        const rainVal = avgClean(models.map(m => m.precipitation?.[idx]), 200);
-        const kind = snowVal > 0.05 ? '눈' : '비';
-
-        const banner = document.getElementById('alertBanner');
-        const hasPrecipRisk = rainProbAvg >= config.rainThreshold || rainVal > 0.2 || snowVal > 0.05;
-        const hasWindRisk = windAvg >= config.windThreshold;
-        const isDanger = hasPrecipRisk || hasWindRisk;
-
-        const riskParts = [];
-        if (hasPrecipRisk) riskParts.push(kind);
-        if (hasWindRisk) riskParts.push('강풍');
-
-        banner.classList.toggle('danger', isDanger);
-        banner.textContent =
-          `🚨 30분 후 예고 분석: ${kind} 확률 ${rainProbAvg}% · 순간풍속 ${windAvg}m/s ` +
-          (isDanger ? `(${riskParts.join('·')} 주의)` : '(운행 양호)');
-
-        document.getElementById('modelSummary').textContent =
-          `4개 기상모델(KMA·ECMWF·GFS·JMA) 평균: 강수 ${rainProbAvg}% | 풍속 ${windAvg}m/s`;
-
-        const rainSet = new Set();
-        if (hasPrecipRisk) {
-          const nearest = DONGS.reduce((a, b) =>
-            Math.hypot(a.lat - currentLoc.lat, a.lon - currentLoc.lon) < Math.hypot(b.lat - currentLoc.lat, b.lon - currentLoc.lon) ? a : b
-          );
-          rainSet.add(nearest.name);
+      results.forEach((res, idx) => {
+        const key = models[idx];
+        if (res.status !== "fulfilled" || !res.value?.current) {
+          modelGrid.innerHTML += `<div class="model-box"><strong>${names[key]}</strong><br/>수신 지연</div>`;
+          return;
         }
-        renderMarkers(rainSet);
+        const c = res.value.current;
+        const gust = sanitizeGust(c.wind_gusts_10m);
+        const rain = demoRain ? 80 : Number(c.precipitation_probability ?? 0);
+        const temp = Number(c.temperature_2m ?? 0);
+        valid.push({ key, temp, rain, gust, hourly: res.value.hourly });
+        modelGrid.innerHTML += `
+          <div class="model-box">
+            <strong>${names[key]}</strong> · ${temp.toFixed(1)}°C<br/>
+            강수 ${rain}% · 돌풍 ${gust !== null ? gust + "m/s" : "-"}
+          </div>
+        `;
+      });
 
-        const tIdx = (h) => Math.min(base.time.length - 1, 24 + h);
-        const amIdx = tIdx(10), lunchIdx = tIdx(13), dinnerIdx = tIdx(19);
-        const tomorrowTemps = base.temperature_2m.slice(24, 48).filter(v => typeof v === 'number');
-        const maxT = tomorrowTemps.length ? Math.round(Math.max(...tomorrowTemps)) : '-';
-        const minT = tomorrowTemps.length ? Math.round(Math.min(...tomorrowTemps)) : '-';
-        const amProb = Math.round(base.precipitation_probability?.[amIdx] ?? 0);
+      if (valid.length) {
+        const avgRain = Math.round(valid.reduce((a, b) => a + b.rain, 0) / valid.length);
+        const gusts = valid.map((v) => v.gust).filter((v) => v !== null);
+        const avgGust = gusts.length ? (gusts.reduce((a, b) => a + b, 0) / gusts.length).toFixed(1) : "-";
+        const isWarn = avgRain > alertThreshold.rainProb || (gusts.length && Number(avgGust) > alertThreshold.gustMs);
 
-        document.getElementById('tomorrowSummary').textContent =
-          `내일 ${weatherLabel(base.weather_code?.[lunchIdx] ?? 1)} · 강수 ${amProb}% · 최고 ${maxT}°C / 최저 ${minT}°C`;
+        document.getElementById("alertBanner").innerHTML =
+          `${isWarn ? "🚨" : "✅"} 30분 후 예고 분석: 비 확률 ${avgRain}% · 순간풍속 ${avgGust}m/s ` +
+          `${Number(avgGust) > 7.5 ? "(강풍 주의)" : "(주행 양호)"}`;
 
-        document.getElementById('pAmTemp').textContent = `${Math.round(base.temperature_2m?.[amIdx] ?? 0)}°C`;
-        document.getElementById('pAmDesc').textContent = `${weatherLabel(base.weather_code?.[amIdx] ?? 1)}\n강수 ${base.precipitation_probability?.[amIdx] ?? 0}%`;
+        document.getElementById("rainStatus").textContent =
+          demoRain || avgRain > 0 ? "비/눈 감지 지역: 충주시 일부 (데모/예보)" : "비/눈 감지 지역: 없음";
 
-        document.getElementById('pLunchTemp').textContent = `${Math.round(base.temperature_2m?.[lunchIdx] ?? 0)}°C`;
-        document.getElementById('pLunchDesc').textContent = `${weatherLabel(base.weather_code?.[lunchIdx] ?? 1)}\n강수 ${base.precipitation_probability?.[lunchIdx] ?? 0}%`;
-
-        document.getElementById('pDinnerTemp').textContent = `${Math.round(base.temperature_2m?.[dinnerIdx] ?? 0)}°C`;
-        document.getElementById('pDinnerDesc').textContent = `${weatherLabel(base.weather_code?.[dinnerIdx] ?? 1)}\n강수 ${base.precipitation_probability?.[dinnerIdx] ?? 0}%`;
-
-        const alertKey = `${base.time[idx]}_${hasPrecipRisk}_${hasWindRisk}`;
-        if (isDanger && alertKey !== lastAlertKey && Notification.permission === 'granted') {
-          lastAlertKey = alertKey;
-          new Notification('서창현의 라이더 일기예보', {
-            body: `30분 후 ${kind} 확률 ${rainProbAvg}%, 순간풍속 ${windAvg}m/s`
-          });
+        const h = valid[0].hourly;
+        if (h?.time && h?.temperature_2m) {
+          const pick = (targetHour) => {
+            const idx = h.time.findIndex((t) => t.startsWith(h.time[h.time.length - 1].slice(0, 10)) === false && t.includes(`T${targetHour}:00`));
+            const tomorrowIdx = h.time.findIndex((t, i) => i >= 24 && t.includes(`T${targetHour}:00`));
+            const i = tomorrowIdx >= 0 ? tomorrowIdx : idx;
+            return i >= 0 ? `${Math.round(h.temperature_2m[i])}°C` : "-";
+          };
+          document.getElementById("tmMorning").textContent = pick("10");
+          document.getElementById("tmLunch").textContent = pick("13");
+          document.getElementById("tmEvening").textContent = pick("19");
+          document.getElementById("tomorrowSummary").textContent =
+            `내일 평균 기준 · 기준 위치: ${label}`;
         }
-      } catch (e) {
-        document.getElementById('alertBanner').textContent = '🚨 30분 후 예고 분석: 일시적 네트워크 지연(재시도 예정)';
       }
+
+      document.getElementById("updatedAt").textContent =
+        new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) + " 갱신";
     }
 
-    document.getElementById('btnRadar').addEventListener('click', (e) => {
-      radarEnabled = !radarEnabled;
-      e.target.classList.toggle('active', radarEnabled);
-      document.getElementById('radarStatus').textContent = radarEnabled ? '위성 레이더 켜짐' : '위성 레이더 꺼짐';
-      if (radarLayer) radarLayer.setOpacity(radarEnabled ? 0.58 : 0);
-    });
+    function setRadarUI() {
+      if (radarLayer) radarLayer.setOpacity(radarEnabled ? 0.55 : 0);
+      document.getElementById("btnRadarTop").textContent = radarEnabled ? "위성 레이더 켜짐" : "위성 레이더 꺼짐";
+      document.getElementById("btnRadarTop").classList.toggle("active", radarEnabled);
+    }
 
-    document.getElementById('btnDemo').addEventListener('click', (e) => {
+    document.getElementById("btnRadarTop").onclick = () => { radarEnabled = !radarEnabled; setRadarUI(); };
+    document.getElementById("btnRadarToggle").onclick = () => { radarEnabled = !radarEnabled; setRadarUI(); };
+    document.getElementById("btnDemoRain").onclick = () => {
       demoRain = !demoRain;
-      e.target.classList.toggle('active', demoRain);
+      document.getElementById("btnDemoRain").classList.toggle("active", demoRain);
       refreshWeather();
-    });
+    };
 
-    document.getElementById('btnLocate').addEventListener('click', () => {
+    document.getElementById("btnLocate").onclick = () => {
       if (!navigator.geolocation) return;
-      navigator.geolocation.getCurrentPosition(pos => {
-        currentLoc = {
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          label: `실시간 GPS (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)})`
-        };
-        document.getElementById('locText').textContent = `${currentLoc.label} · LIVE`;
-        map.setView([currentLoc.lat, currentLoc.lon], 12);
-        refreshWeather();
-      }, () => refreshWeather());
-    });
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          currentCoords = {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            label: `실시간 GPS (${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)})`
+          };
+          document.getElementById("locSub").textContent = `${currentCoords.label} · 갱신 완료`;
+          map.setView([currentCoords.lat, currentCoords.lng], 13);
+          refreshWeather();
+        },
+        () => {
+          document.getElementById("locSub").textContent = "충주시 호암동 기준 · GPS 권한 확인 필요";
+        }
+      );
+    };
 
-    const modal = document.getElementById('settingsModal');
-    document.getElementById('btnSettings').addEventListener('click', () => {
-      document.getElementById('rainThreshold').value = config.rainThreshold;
-      document.getElementById('windThreshold').value = config.windThreshold;
-      modal.classList.add('open');
-    });
-    document.getElementById('btnCloseModal').addEventListener('click', () => modal.classList.remove('open'));
-    document.getElementById('btnSaveModal').addEventListener('click', () => {
-      config.rainThreshold = Number(document.getElementById('rainThreshold').value) || 40;
-      config.windThreshold = Number(document.getElementById('windThreshold').value) || 7.5;
-      localStorage.setItem('rainThreshold', String(config.rainThreshold));
-      localStorage.setItem('windThreshold', String(config.windThreshold));
-      modal.classList.remove('open');
-      refreshWeather();
-    });
-    document.getElementById('btnTestNoti').addEventListener('click', async () => {
-      if (!('Notification' in window)) return;
-      const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
-      if (perm === 'granted') {
-        new Notification('서창현의 라이더 일기예보', { body: '알림 테스트 완료 (충주시 기준)' });
+    document.getElementById("btnNotify").onclick = async () => {
+      if ("Notification" in window && Notification.permission === "default") {
+        await Notification.requestPermission();
       }
-    });
-
-    setInterval(() => {
-      const now = new Date();
-      const isBriefTime = now.getHours() === 21 && now.getMinutes() === 0;
-      document.getElementById('briefChip').textContent = isBriefTime ? '21:00 브리핑 발송됨' : '21:00 브리핑 대기';
-    }, 30000);
+      const rain = prompt("강수 알림 기준 확률(%)을 입력하세요", String(alertThreshold.rainProb));
+      const gust = prompt("돌풍 알림 기준 풍속(m/s)을 입력하세요", String(alertThreshold.gustMs));
+      if (rain !== null && !Number.isNaN(Number(rain))) alertThreshold.rainProb = Number(rain);
+      if (gust !== null && !Number.isNaN(Number(gust))) alertThreshold.gustMs = Number(gust);
+      refreshWeather();
+    };
 
     loadRadar();
     refreshWeather();
-    setInterval(loadRadar, 10 * 60 * 1000);
-    setInterval(refreshWeather, 15 * 60 * 1000);
+    setInterval(refreshWeather, 5 * 60 * 1000);
   </script>
 </body>
 </html>
